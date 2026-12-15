@@ -45,3 +45,56 @@ test('only .html files are served', async () => {
  assert.strictEqual(res.status, 404);
 });
 
+
+test('/visits without a database is a 503', async () => {
+  const res = await fetch(`${base}/visits`);
+  assert.strictEqual(res.status, 503);
+});
+
+test('/visits returns the count from the counter', async () => {
+  const counter = { hit: async () => 5 };
+  const s = start({ port: 0, siteDir: os.tmpdir(), appEnv: 'test' }, counter);
+  await once(s, 'listening');
+  const res = await fetch(`http://localhost:${s.address().port}/visits`);
+  const body = await res.json();
+  assert.strictEqual(body.visits, 5);
+  assert.strictEqual(body.served_by, os.hostname());
+  shutdown(s, 'test');
+  await once(s, 'close');
+});
+
+test('a database error is a 500, not a crash', async () => {
+  const counter = { hit: async () => { throw new Error('gone'); } };
+  const s = start({ port: 0, siteDir: os.tmpdir(), appEnv: 'test' }, counter);
+  await once(s, 'listening');
+  const res = await fetch(`http://localhost:${s.address().port}/visits`);
+  assert.strictEqual(res.status, 500);
+  shutdown(s, 'test');
+  await once(s, 'close');
+});
+
+test('shutdown closes the database connections', async () => {
+  let ended = false;
+  const counter = { hit: async () => 1, end: () => { ended = true; } };
+  const s = start({ port: 0, siteDir: os.tmpdir(), appEnv: 'test' }, counter);
+  await once(s, 'listening');
+  shutdown(s, 'test', counter);
+  await once(s, 'close');
+  assert.strictEqual(ended, true);
+});
+
+test('startup: a bad PORT exits 1 with a clear message', async () => {
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(process.execPath, [path.join(__dirname, '../tools/server.js')],
+    { env: { ...process.env, PORT: 'eighty', DB_URL: '' }, encoding: 'utf8' });
+  assert.strictEqual(r.status, 1);
+  assert.match(r.stderr, /PORT must be a whole/);
+});
+
+test('startup: an unreachable database exits 1 (fail fast)', async () => {
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(process.execPath, [path.join(__dirname, '../tools/server.js')],
+    { env: { ...process.env, PORT: '0', DB_URL: 'postgres://u:p@127.0.0.1:1/x' }, encoding: 'utf8' });
+  assert.strictEqual(r.status, 1);
+  assert.match(r.stderr, /cannot reach the database/);
+});
