@@ -16,10 +16,10 @@ spec:
           image: devops-site:1.4.0
           ports:
             - containerPort: 3000
-          envFrom:   # every key becomes a variable
+          envFrom:                 # every key becomes a variable
             - configMapRef: { name: site-config }
           env:
-            - name: DB_PASSWORD   # must come before DB_URL, which uses it
+            - name: DB_PASSWORD    # must come before DB_URL, which uses it
               valueFrom:
                 secretKeyRef: { name: site-db, key: DB_PASSWORD }
             - name: DB_URL

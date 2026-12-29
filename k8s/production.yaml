@@ -9,6 +9,6 @@ kind: ConfigMap
 metadata:
   name: site-config
   namespace: production
-data: # every value is a string
+data:                             # every value is a string
   APP_ENV: production
   BANNER: "Welcome to the course site"
